@@ -1,0 +1,1049 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>心灵塔罗牌 · 手势抽牌</title>
+<style>
+  /* ============ 主题变量 ============ */
+  :root{
+    --gold:#e7c787; --gold-bright:#f6e3ad; --gold-dim:#9a7a40;
+    --bg0:#060311; --bg1:#170d2e; --bg2:#2a1450;
+    --accent:#a32f3d; --accent-bright:#c84455;
+    --pink:#d98bb0; --ink:#0b0718;
+    --slot:#2a2042;
+  }
+  *{box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;}
+  body{
+    font-family:"PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;
+    color:#e8e2f5; overflow:hidden; user-select:none;
+    background:
+      radial-gradient(1200px 800px at 30% 40%, #241043 0%, transparent 60%),
+      radial-gradient(900px 700px at 70% 70%, #0e1f47 0%, transparent 55%),
+      linear-gradient(180deg,#0a0618 0%,#060311 100%);
+  }
+  /* 星空 */
+  #stars{position:fixed; inset:0; z-index:0; pointer-events:none;}
+
+  /* ============ 顶栏 ============ */
+  .topbar{
+    position:fixed; top:0; left:0; right:0; height:64px; z-index:30;
+    display:flex; align-items:center; justify-content:space-between;
+    padding:0 22px;
+    background:linear-gradient(180deg,rgba(6,3,17,.92),rgba(6,3,17,0));
+  }
+  .topbar .btn{
+    font-size:15px; color:#cfc6e6; background:rgba(40,28,66,.55);
+    border:1px solid rgba(160,140,220,.18); padding:9px 16px; border-radius:12px;
+    cursor:pointer; backdrop-filter:blur(6px); transition:.2s;
+  }
+  .topbar .btn:hover{background:rgba(60,42,96,.7); color:#fff;}
+  .brand{font-weight:800; letter-spacing:.5px; font-size:19px; color:#f3eefb;}
+  .brand b{color:var(--gold-bright);}
+
+  /* ============ 舞台 ============ */
+  .stage{position:fixed; inset:0; z-index:10;}
+
+  /* 左上角阵法名 */
+  .spread-tag{
+    position:absolute; top:96px; left:34px; z-index:12;
+    font-size:14px; color:#cdbff0; padding:7px 15px; border-radius:20px;
+    background:rgba(40,26,72,.5); border:1px solid rgba(170,150,230,.2);
+  }
+
+  /* 三个牌槽 过去/现在/未来 */
+  .slots{
+    position:absolute; top:118px; left:50%; transform:translateX(-50%);
+    display:flex; gap:26px; z-index:12;
+  }
+  .slot{display:flex; flex-direction:column; align-items:center; gap:10px;}
+  .slot .box{
+    width:96px; height:140px; border-radius:12px;
+    border:1.5px dashed rgba(180,160,230,.35);
+    background:rgba(30,20,56,.35);
+    display:flex; align-items:center; justify-content:center;
+    transition:.35s; position:relative; overflow:hidden;
+  }
+  .slot.active .box{
+    border-color:var(--gold); box-shadow:0 0 22px rgba(231,199,135,.4);
+    background:rgba(60,42,30,.4);
+  }
+  .slot.filled .box{border-style:solid; border-color:rgba(231,199,135,.55);}
+  .slot .label{font-size:14px; color:#b6a9d8; letter-spacing:2px;}
+  .slot.active .label{color:var(--gold-bright);}
+  /* 槽里的迷你牌 */
+  .slot .mini{position:absolute; inset:0; opacity:0; transform:scale(.6); transition:.4s;}
+  .slot.filled .mini{opacity:1; transform:scale(1);}
+
+  /* 阵台光圈 */
+  .podium{
+    position:absolute; left:50%; bottom:8%; transform:translateX(-50%);
+    width:min(640px,86vw); height:230px; z-index:10; pointer-events:none;
+  }
+  .podium svg{width:100%; height:100%; overflow:visible;}
+  .podium-glow{
+    position:absolute; left:50%; bottom:30px; transform:translateX(-50%);
+    width:420px; height:420px; border-radius:50%;
+    background:radial-gradient(circle, rgba(231,199,135,.22) 0%, rgba(160,60,90,.10) 38%, transparent 68%);
+    filter:blur(6px); z-index:9; pointer-events:none;
+  }
+
+  /* 牌扇容器 */
+  .deck{
+    position:absolute; left:50%; top:50%; width:0; height:0; z-index:14;
+    perspective:1250px; perspective-origin:50% 42%;
+  }
+  .ring{
+    position:absolute; left:0; top:0; transform-style:preserve-3d;
+    transition:transform .6s cubic-bezier(.22,.9,.3,1);
+  }
+  .card{
+    position:absolute; left:0; top:0; width:128px; height:212px;
+    margin-left:-64px; margin-top:-106px;
+    transform-style:preserve-3d; cursor:default; opacity:0;
+    transition:transform .55s cubic-bezier(.22,.9,.3,1), opacity .45s, filter .45s;
+  }
+  .deck.spinning .card{ transition:none; }   /* 绕圈洗牌时关过渡，逐帧动画不拖影 */
+  .card .inner{
+    position:absolute; inset:0; transition:transform .45s cubic-bezier(.22,.9,.3,1);
+    transform-style:preserve-3d;
+  }
+  .card.flipped .inner{transform:rotateY(180deg);}
+  .face,.back{
+    position:absolute; inset:0; border-radius:12px; overflow:hidden;
+    backface-visibility:hidden; -webkit-backface-visibility:hidden;
+    border:2px solid rgba(231,199,135,.5);
+    box-shadow:0 14px 40px rgba(0,0,0,.6), inset 0 0 24px rgba(0,0,0,.55);
+  }
+  .back{background:linear-gradient(160deg,#15102b,#0a0718);}
+  .face{
+    transform:rotateY(180deg);
+    background:linear-gradient(165deg,#1d1338,#0c0820);
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    padding:14px; text-align:center;
+  }
+  .card.focused .back,.card.focused .face{
+    border-color:#ffd9ec;
+    box-shadow:0 0 26px 6px rgba(255,150,210,.55), 0 0 60px 10px rgba(231,199,135,.35), inset 0 0 22px rgba(0,0,0,.5);
+  }
+  /* 选中：被召唤/拉出的牌 */
+  .card.summoned .back,.card.summoned .face{
+    border-color:#fff;
+    box-shadow:0 0 40px 12px rgba(255,170,220,.8), 0 0 90px 20px rgba(231,199,135,.5);
+  }
+  #fx{position:absolute; inset:0; z-index:11; pointer-events:none;}
+
+  /* 牌面（揭示后） */
+  .face .numeral{font-size:13px; letter-spacing:3px; color:var(--gold-dim);}
+  .face .sym{font-size:62px; margin:6px 0; filter:drop-shadow(0 2px 10px rgba(231,199,135,.5));}
+  .face .nm-zh{font-size:20px; font-weight:800; color:var(--gold-bright); letter-spacing:2px;}
+  .face .nm-en{font-size:11px; letter-spacing:2px; color:#a99cc8; margin-top:3px; text-transform:uppercase;}
+
+  /* ============ 底部提示胶囊 ============ */
+  .hint{
+    position:absolute; left:50%; bottom:26px; transform:translateX(-50%);
+    z-index:20; display:flex; align-items:center; gap:14px;
+    padding:13px 26px; border-radius:30px; white-space:nowrap;
+    background:rgba(20,12,40,.78); border:1px solid rgba(231,199,135,.28);
+    box-shadow:0 8px 30px rgba(0,0,0,.5); backdrop-filter:blur(8px);
+    font-size:16px; color:#efe9fb; transition:.25s;
+  }
+  .hint .g{color:var(--gold-bright); font-weight:700;}
+  .hint .sep{color:#6a5d8c;}
+  .hint.pulse{box-shadow:0 0 26px rgba(231,199,135,.5); border-color:var(--gold);}
+
+  /* ============ 手势 HUD（方向反馈） ============ */
+  .hud{
+    position:absolute; left:50%; bottom:96px; transform:translateX(-50%);
+    z-index:18; display:flex; gap:14px; align-items:center;
+  }
+  .hud .arr{
+    width:42px; height:42px; border-radius:50%;
+    display:flex; align-items:center; justify-content:center; font-size:20px;
+    background:rgba(40,28,70,.5); border:1px solid rgba(170,150,230,.2);
+    color:#9b8ec0; transition:.12s;
+  }
+  .hud .arr.on{background:var(--gold); color:#1a1030; box-shadow:0 0 18px rgba(231,199,135,.7); transform:scale(1.18);}
+  /* 捏合确定进度环 */
+  .pinch-ring{position:relative; width:54px; height:54px;}
+  .pinch-ring svg{transform:rotate(-90deg);}
+  .pinch-ring .track{stroke:rgba(170,150,230,.25);}
+  .pinch-ring .bar{stroke:var(--gold-bright); transition:stroke-dashoffset .08s linear;}
+  .pinch-ring .ic{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:20px;}
+
+  /* ============ 右侧信息面板 ============ */
+  .panel{
+    position:fixed; top:0; right:0; width:430px; height:100%; z-index:25;
+    background:linear-gradient(180deg,#0c0820,#0a0618);
+    border-left:1px solid rgba(120,100,180,.16);
+    overflow:visible;                       /* 让贴边按钮不被裁掉 */
+    transition:transform .4s cubic-bezier(.22,.9,.3,1);
+  }
+  .panel-scroll{ height:100%; overflow-y:auto; padding:78px 34px 34px; }
+  .panel .kicker{color:var(--accent-bright); font-size:14px; letter-spacing:1px;}
+  .panel .tags{color:#9a8fc0; font-size:14px; margin:8px 0 14px; letter-spacing:1px;}
+  .panel h1{font-size:34px; color:#f4eefc; letter-spacing:1px;}
+  .panel .sub{color:#b3a8d2; font-size:15px; margin:10px 0 22px; line-height:1.6;}
+  .panel ul{list-style:none; display:flex; flex-direction:column; gap:14px;}
+  .panel li{
+    position:relative; padding-left:18px; color:#c8bde4; font-size:14px; line-height:1.65;
+  }
+  .panel li::before{content:""; position:absolute; left:0; top:9px; width:6px; height:6px; border-radius:50%; background:var(--gold);}
+  .cta{
+    margin-top:28px; width:100%; padding:16px; border:none; border-radius:14px;
+    background:linear-gradient(180deg,var(--accent-bright),var(--accent));
+    color:#fff; font-size:17px; font-weight:800; letter-spacing:2px; cursor:pointer;
+    box-shadow:0 10px 30px rgba(163,47,61,.45); transition:.2s;
+  }
+  .cta:hover{filter:brightness(1.08); transform:translateY(-1px);}
+  .cta.ghost{background:none; border:1px solid rgba(170,150,230,.3); color:#cfc6e6; box-shadow:none; margin-top:12px; font-weight:600; letter-spacing:1px;}
+
+  /* 面板折叠按钮：作为面板的子元素，贴在面板左缘，永远跟随面板 */
+  #panelToggle{
+    position:absolute; left:-24px; top:50%; transform:translateY(-50%);
+    z-index:31; width:24px; height:70px; padding:0;
+    display:flex; align-items:center; justify-content:center; font-size:18px; line-height:1;
+    color:#e7c787; background:rgba(20,12,40,.92);
+    border:1px solid rgba(231,199,135,.32); border-right:none;
+    border-radius:10px 0 0 10px; cursor:pointer; transition:background .2s;
+  }
+  #panelToggle:hover{ background:rgba(45,28,80,.95); color:#fff; }
+  body.panel-collapsed .panel{ transform:translateX(100%); }   /* 面板滑出，按钮随之停在右缘 */
+  body.panel-collapsed .cam{ right:18px; }
+
+  /* ============ 摄像头预览 ============ */
+  .cam{
+    position:fixed; right:454px; bottom:22px; width:200px; z-index:22;
+    border-radius:14px; overflow:hidden; border:1px solid rgba(231,199,135,.3);
+    box-shadow:0 8px 28px rgba(0,0,0,.55); background:#000; transition:.3s;
+  }
+  .cam.hidden{opacity:0; transform:translateY(20px); pointer-events:none;}
+  .cam video,.cam canvas{display:block; width:100%; transform:scaleX(-1);}
+  .cam canvas{position:absolute; inset:0;}
+  .cam .tip{position:absolute; left:0; right:0; bottom:0; font-size:11px; text-align:center;
+    padding:4px; background:rgba(0,0,0,.5); color:#d9cdf0;}
+
+  /* ============ 开始 / 状态遮罩 ============ */
+  .overlay{
+    position:fixed; inset:0; z-index:50; display:flex; align-items:center; justify-content:center;
+    background:radial-gradient(circle at 50% 40%, rgba(40,18,70,.7), rgba(6,3,17,.96));
+    backdrop-filter:blur(4px); transition:opacity .4s;
+  }
+  .overlay.gone{opacity:0; pointer-events:none;}
+  .card-modal{
+    width:min(520px,90vw); text-align:center; padding:40px 36px;
+    background:linear-gradient(180deg,#150d30,#0c0820);
+    border:1px solid rgba(231,199,135,.25); border-radius:22px;
+    box-shadow:0 20px 60px rgba(0,0,0,.6);
+  }
+  .card-modal .moon{font-size:54px; margin-bottom:10px;}
+  .card-modal h2{font-size:28px; color:#f4eefc; letter-spacing:2px;}
+  .card-modal p{color:#b3a8d2; font-size:15px; line-height:1.7; margin:14px 0 8px;}
+  .card-modal .status{min-height:22px; color:var(--gold-bright); font-size:14px; margin:14px 0;}
+  .spinner{width:30px;height:30px;border:3px solid rgba(231,199,135,.25);border-top-color:var(--gold-bright);border-radius:50%;display:none;margin:8px auto;animation:spin 1s linear infinite;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+
+  /* 解读弹层 */
+  .reading{
+    position:fixed; inset:0; z-index:40; display:none;
+    align-items:center; justify-content:center; padding:40px 20px;
+    background:radial-gradient(circle at 50% 30%, rgba(40,18,70,.85), rgba(6,3,17,.97));
+    backdrop-filter:blur(6px);
+  }
+  .reading.show{display:flex;}
+  .reading-inner{width:min(900px,94vw); text-align:center;}
+  .reading h2{font-size:26px; color:var(--gold-bright); letter-spacing:3px; margin-bottom:6px;}
+  .reading .lead{color:#b3a8d2; margin-bottom:28px;}
+  .read-row{display:flex; gap:22px; justify-content:center; flex-wrap:wrap;}
+  .read-card{
+    width:240px; padding:20px 18px; border-radius:16px;
+    background:linear-gradient(180deg,rgba(35,22,62,.7),rgba(16,10,34,.7));
+    border:1px solid rgba(231,199,135,.25); text-align:center;
+  }
+  .read-card .pos{font-size:13px; letter-spacing:3px; color:var(--pink);}
+  .read-card .sym{font-size:46px; margin:8px 0;}
+  .read-card .nm{font-size:19px; font-weight:800; color:var(--gold-bright);}
+  .read-card .en{font-size:11px; color:#9a8fc0; letter-spacing:1px; margin:2px 0 12px; text-transform:uppercase;}
+  .read-card .txt{font-size:14px; color:#ccc1e8; line-height:1.7;}
+  .reading .again{margin-top:30px;}
+
+  @media (max-width:980px){
+    .panel{width:100%; height:auto; bottom:0; top:auto; padding:22px;
+      background:linear-gradient(0deg,#0a0618 70%,transparent); border:none;}
+    .panel ul,.panel .sub,.panel .tags,.panel .kicker{display:none;}
+    .cam{right:14px; bottom:120px; width:140px;}
+  }
+</style>
+</head>
+<body>
+<canvas id="stars"></canvas>
+
+<!-- 顶栏 -->
+<div class="topbar">
+  <div class="btn" id="backBtn">← 返回游戏库</div>
+  <div class="brand"><b>CYou</b> Games</div>
+  <div class="btn" id="fsBtn">全屏</div>
+</div>
+
+<!-- 舞台 -->
+<div class="stage">
+  <div class="spread-tag">感知牌阵</div>
+  <div id="dbg" style="position:absolute;top:140px;left:34px;z-index:60;font:12px/1.5 monospace;color:#9be8b0;background:rgba(0,0,0,.72);padding:8px 12px;border-radius:8px;border:1px solid rgba(120,220,150,.4);white-space:pre;">诊断 v3 · 页面已加载\n点「启用摄像头·开始」后这里会刷新</div>
+
+  <div class="slots" id="slots">
+    <div class="slot" data-i="0"><div class="box"><div class="mini"></div></div><div class="label">过去</div></div>
+    <div class="slot" data-i="1"><div class="box"><div class="mini"></div></div><div class="label">现在</div></div>
+    <div class="slot" data-i="2"><div class="box"><div class="mini"></div></div><div class="label">未来</div></div>
+  </div>
+
+  <canvas id="fx"></canvas>
+  <div class="podium-glow"></div>
+  <div class="podium">
+    <svg viewBox="0 0 640 230" fill="none">
+      <ellipse cx="320" cy="150" rx="300" ry="62" stroke="rgba(231,199,135,.35)" stroke-width="1.5"/>
+      <ellipse cx="320" cy="150" rx="230" ry="46" stroke="rgba(217,139,176,.4)" stroke-width="1" stroke-dasharray="4 7"/>
+      <ellipse cx="320" cy="150" rx="150" ry="30" stroke="rgba(231,199,135,.5)" stroke-width="1"/>
+      <ellipse cx="320" cy="150" rx="300" ry="62" stroke="rgba(231,199,135,.12)" stroke-width="10"/>
+    </svg>
+  </div>
+
+  <div class="deck" id="deck"></div>
+
+  <!-- 手势 HUD -->
+  <div class="hud" id="hud">
+    <div class="arr" data-d="left">◀</div>
+    <div class="arr" data-d="up">▲</div>
+    <div class="pinch-ring" id="pinchRing" title="捏合确定">
+      <svg width="54" height="54"><circle class="track" cx="27" cy="27" r="22" fill="none" stroke-width="4"/>
+        <circle class="bar" cx="27" cy="27" r="22" fill="none" stroke-width="4" stroke-linecap="round"
+          stroke-dasharray="138" stroke-dashoffset="138"/></svg>
+      <div class="ic">🤏</div>
+    </div>
+    <div class="arr" data-d="right">▶</div>
+  </div>
+
+  <!-- 底部提示 -->
+  <div class="hint" id="hint">
+    <span><span class="g">👆 左右滑动</span> 浏览</span>
+    <span class="sep">·</span>
+    <span><span class="g">👆 向上滑动 / 捏合</span> 选定 <span id="hintCount">（第 1/3 张）</span></span>
+  </div>
+</div>
+
+<!-- 小型手势开关（不挡屏） -->
+<button id="gestureBtn" style="position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:24;padding:11px 22px;border:none;border-radius:24px;background:linear-gradient(180deg,#c84455,#a32f3d);color:#fff;font-size:15px;font-weight:700;cursor:pointer;box-shadow:0 6px 22px rgba(163,47,61,.5);">🎥 开启手势识别</button>
+
+<!-- 摄像头预览 -->
+<div class="cam hidden" id="cam">
+  <video id="video" playsinline></video>
+  <canvas id="overlay"></canvas>
+  <div class="tip" id="camTip">识别中…</div>
+</div>
+
+<!-- 右侧信息面板 -->
+<div class="panel" id="panel">
+  <button id="panelToggle" title="折叠/展开信息面板">›</button>
+  <div class="panel-scroll">
+    <div class="kicker">关于本作</div>
+    <div class="tags">H5 · 塔罗 · 手势</div>
+    <h1>心灵塔罗牌</h1>
+    <div class="sub">隔空抽取你的命运之牌，解读今日启示。</div>
+    <ul>
+      <li>需授权摄像头用于手势识别，画面全程<b>本地处理</b>，不上传、不收集任何数据。</li>
+      <li>电脑 / 平板浏览器体验最佳；移动端性能有限可能略卡。</li>
+      <li>无需摄像头也能玩 —— 用 <b>键盘方向键</b> 浏览、<b>↑/回车</b> 选定、<b>空格</b> 揭示。</li>
+      <li>点「全屏体验」进入沉浸模式，效果拉满。</li>
+    </ul>
+    <button class="cta" id="startBtn">启用摄像头 · 开始</button>
+    <button class="cta ghost" id="kbBtn">先用键盘体验</button>
+  </div>
+</div>
+
+<!-- 开始遮罩（默认隐藏，不再挡屏；仅作占位，逻辑里不会再显示） -->
+<div class="overlay gone" id="overlay" style="display:none;">
+  <div class="card-modal">
+    <div class="moon">🌙</div>
+    <h2>心灵塔罗牌</h2>
+    <p>用手势隔空抽牌：<br><b>左右挥手</b>浏览 · <b>向上挥手 / 食指指向</b>选定一张 · <b>捏合</b>确定揭示。<br>依次为「过去 / 现在 / 未来」各抽一张。</p>
+    <div class="spinner" id="spinner"></div>
+    <div class="status" id="status"></div>
+    <button class="cta" id="enterBtn">启用摄像头 · 开始</button>
+    <button class="cta ghost" id="kbEnterBtn">没有摄像头？用键盘体验</button>
+  </div>
+</div>
+
+<!-- 解读弹层 -->
+<div class="reading" id="reading">
+  <div class="reading-inner">
+    <h2>命运牌阵 · 已揭示</h2>
+    <div class="lead" id="readLead">三张牌串联起你的时间之流</div>
+    <div class="read-row" id="readRow"></div>
+    <button class="cta again" id="againBtn" style="max-width:260px;margin-left:auto;margin-right:auto;">再抽一次</button>
+  </div>
+</div>
+
+<!-- MediaPipe Hands 由 JS 动态加载（多 CDN 回退，见第 7 节） -->
+<script>
+/* =========================================================
+   1) 塔罗牌数据（22 张大阿尔卡纳，解读为原创精简文本）
+   ========================================================= */
+const DECK = [
+  {n:'0',  zh:'愚者',   en:'The Fool',          sym:'🃏', text:'新的开始与无畏的冒险。放下顾虑，纵身一跃，未知里藏着你的答案。'},
+  {n:'I',  zh:'魔术师', en:'The Magician',      sym:'🪄', text:'创造力与行动力俱全。你已握有实现目标的一切资源，去施展它。'},
+  {n:'II', zh:'女祭司', en:'The High Priestess',sym:'🌙', text:'直觉与潜藏的秘密。安静下来，内心的声音比逻辑更清楚方向。'},
+  {n:'III',zh:'皇后',   en:'The Empress',       sym:'🌹', text:'丰盛与滋养。生活正孕育美好的果实，温柔地照料它们。'},
+  {n:'IV', zh:'皇帝',   en:'The Emperor',       sym:'🏛️', text:'秩序、稳定与掌控。用理性为你的世界立下稳固的根基。'},
+  {n:'V',  zh:'教皇',   en:'The Hierophant',    sym:'📜', text:'传统与指引。向值得信赖的人或信念寻求智慧，会少走弯路。'},
+  {n:'VI', zh:'恋人',   en:'The Lovers',        sym:'💞', text:'关系与抉择。遵从你真正所爱，那份共鸣不会骗你。'},
+  {n:'VII',zh:'战车',   en:'The Chariot',       sym:'🛡️', text:'意志与胜利。专注向前，掌好缰绳，没有什么能拦住你。'},
+  {n:'VIII',zh:'力量',  en:'Strength',          sym:'🦁', text:'内在的勇气与温柔的坚定。以柔克刚，方是真正的强大。'},
+  {n:'IX', zh:'隐者',   en:'The Hermit',        sym:'🏮', text:'独处与内省。慢下来，提起那盏灯，先照亮自己的路。'},
+  {n:'X',  zh:'命运之轮',en:'Wheel of Fortune', sym:'🎡', text:'转机与循环。时机正在转动，顺势而为胜过逆流硬撑。'},
+  {n:'XI', zh:'正义',   en:'Justice',           sym:'⚖️', text:'平衡与因果。诚实面对，你种下的因，正义自会还你公正。'},
+  {n:'XII',zh:'倒吊人', en:'The Hanged Man',    sym:'🙃', text:'暂停与换位。放下执念，新的视角往往来自一次停顿。'},
+  {n:'XIII',zh:'死神',  en:'Death',             sym:'🦋', text:'结束与蜕变。旧的离去不是失去，而是为新生让出位置。'},
+  {n:'XIV',zh:'节制',   en:'Temperance',        sym:'🍶', text:'调和与耐心。一切都在寻找它的平衡，别急，中道自现。'},
+  {n:'XV', zh:'恶魔',   en:'The Devil',         sym:'⛓️', text:'束缚与执念。看清那条捆住你的锁链，松开它的钥匙在你手里。'},
+  {n:'XVI',zh:'高塔',   en:'The Tower',         sym:'⚡', text:'突变与崩解。旧结构的瓦解令人不安，却腾出了重建的空间。'},
+  {n:'XVII',zh:'星星',  en:'The Star',          sym:'⭐', text:'希望与疗愈。黑暗之后，光重新亮起，循着它走就好。'},
+  {n:'XVIII',zh:'月亮', en:'The Moon',          sym:'🌕', text:'迷雾与幻象。别被表象迷惑，越是模糊越要相信直觉。'},
+  {n:'XIX',zh:'太阳',   en:'The Sun',           sym:'☀️', text:'喜悦与生命力。光照之处万物明朗，尽情舒展你的能量。'},
+  {n:'XX', zh:'审判',   en:'Judgement',         sym:'📯', text:'觉醒与召唤。是时候回应内心的呼唤，迎接一次重生。'},
+  {n:'XXI',zh:'世界',   en:'The World',         sym:'🌍', text:'圆满与达成。一段旅程在此完成，也是下一段的起点。'},
+];
+
+/* =========================================================
+   2) 牌背 SVG（烫金线描：太阳之眼 / 月相 两种变体）
+   ========================================================= */
+function sunEyeBack(){
+  let rays='';
+  for(let i=0;i<48;i++){
+    const a=(i/48)*Math.PI*2;
+    const r1=20, r2= i%2? 52 : 40;
+    rays+=`<line x1="${85+Math.cos(a)*r1}" y1="${134+Math.sin(a)*r1}" x2="${85+Math.cos(a)*r2}" y2="${134+Math.sin(a)*r2}" stroke="#e7c787" stroke-width="${i%2?1.4:.8}"/>`;
+  }
+  let dots='';
+  for(let i=0;i<26;i++){const x=18+((i*53)%134), y=20+((i*97)%228); dots+=`<circle cx="${x}" cy="${y}" r="${(i%3)?.7:1.3}" fill="#e7c787" opacity=".5"/>`;}
+  return `<svg viewBox="0 0 170 268" width="100%" height="100%">
+    <rect x="6" y="6" width="158" height="256" rx="6" fill="none" stroke="#e7c787" stroke-width="1.4"/>
+    <rect x="12" y="12" width="146" height="244" rx="4" fill="none" stroke="#9a7a40" stroke-width="1"/>
+    ${dots}
+    ${[ '6,30 30,6','164,30 140,6','6,238 30,262','164,238 140,262'].map(p=>`<polyline points="${p}" fill="none" stroke="#e7c787" stroke-width="1"/>`).join('')}
+    ${rays}
+    <circle cx="85" cy="134" r="20" fill="#0c0820" stroke="#e7c787" stroke-width="1.4"/>
+    <ellipse cx="85" cy="134" rx="13" ry="9" fill="none" stroke="#e7c787" stroke-width="1.4"/>
+    <circle cx="85" cy="134" r="4.5" fill="#e7c787"/>
+    <path d="M40 210 q45 24 90 0" fill="none" stroke="#e7c787" stroke-width="1" opacity=".7"/>
+  </svg>`;
+}
+function moonBack(){
+  let dots='';
+  for(let i=0;i<30;i++){const x=20+((i*61)%130), y=22+((i*89)%224); dots+=`<circle cx="${x}" cy="${y}" r="${(i%4)?.6:1.2}" fill="#e7c787" opacity=".45"/>`;}
+  let phases='';
+  const ys=[74,108,142,176,210];
+  ys.forEach((y,i)=>{
+    if(i===2){ phases+=`<circle cx="85" cy="${y}" r="16" fill="none" stroke="#e7c787" stroke-width="1.4"/><circle cx="85" cy="${y}" r="16" fill="#e7c787" opacity=".15"/>`;}
+    else{const r=12-Math.abs(i-2)*1.5; phases+=`<circle cx="85" cy="${y}" r="${r}" fill="none" stroke="#e7c787" stroke-width="1.2"/><path d="M85 ${y-r} a ${r} ${r} 0 0 ${i<2?1:0} 0 ${2*r}" fill="#e7c787" opacity=".55"/>`;}
+    if(i<4) phases+=`<line x1="85" y1="${y+18}" x2="85" y2="${ys[i+1]-18}" stroke="#9a7a40" stroke-width=".8" stroke-dasharray="2 3"/>`;
+  });
+  return `<svg viewBox="0 0 170 268" width="100%" height="100%">
+    <rect x="6" y="6" width="158" height="256" rx="6" fill="none" stroke="#e7c787" stroke-width="1.4"/>
+    <rect x="12" y="12" width="146" height="244" rx="4" fill="none" stroke="#9a7a40" stroke-width="1"/>
+    ${dots}${phases}
+  </svg>`;
+}
+
+/* =========================================================
+   3) 构建牌扇
+   ========================================================= */
+const deckEl=document.getElementById('deck');
+const ringEl=document.createElement('div'); ringEl.className='ring'; deckEl.appendChild(ringEl);
+const STEP=360/DECK.length;   // 每张牌在环上的角度间隔 ≈16.4°
+const RADIUS=480;             // 圆环半径（空间感强弱）
+let order=[...Array(DECK.length).keys()];
+// 洗牌（确定性弱随机即可，用时间种子）
+(function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor((performance.now()*7.13+i*131)%(i+1));[a[i],a[j]]=[a[j],a[i]];}})(order);
+
+const cardEls=[];
+order.forEach((deckIdx,pos)=>{
+  const c=DECK[deckIdx];
+  const el=document.createElement('div');
+  el.className='card';
+  el.innerHTML=`<div class="inner">
+      <div class="back">${pos%2?moonBack():sunEyeBack()}</div>
+      <div class="face">
+        <div class="numeral">${c.n}</div>
+        <div class="sym">${c.sym}</div>
+        <div class="nm-zh">${c.zh}</div>
+        <div class="nm-en">${c.en}</div>
+      </div>
+    </div>`;
+  el._deckIdx=deckIdx; el._used=false;
+  ringEl.appendChild(el);
+  cardEls.push(el);
+});
+
+/* =========================================================
+   4) 状态机
+   ========================================================= */
+let focused=Math.floor(cardEls.length/2);   // 当前聚焦的牌
+let phase='idle';                            // idle(待召唤) | browse | selecting | reading
+const picks=[];                              // 已选入槽的 card 元素索引
+
+function firstUnusedFrom(i,dir){
+  let k=i;
+  for(let n=0;n<cardEls.length;n++){
+    if(k>=0&&k<cardEls.length&&!cardEls[k]._used) return k;
+    k+=dir;
+    if(k<0)k=cardEls.length-1; if(k>=cardEls.length)k=0;
+  }
+  return i;
+}
+
+function render(){
+  if(phase==='entering') return;                       // 入场动画由 enterTick 逐帧驱动
+  if(phase==='idle'||phase==='reading'){               // 空画面 / 牌收起
+    cardEls.forEach(el=>{ el.style.opacity=0; el.style.pointerEvents='none';
+      el.style.transform='translateZ(30px) scale(0.16)'; el.style.filter='brightness(1)'; });
+    return;
+  }
+  // 浅弧 coverflow：只显示 中间+左右各两张
+  cardEls.forEach((el,i)=>{
+    if(el._used){ el.style.opacity=0; el.style.pointerEvents='none'; return; }
+    const o=i-focused, ao=Math.abs(o), sign=o<0?-1:1;
+    if(ao>2){ el.style.opacity=0; el.style.pointerEvents='none'; return; }
+    el.style.pointerEvents='auto'; el.style.opacity=1;
+    let x,z,ry,sc,br;
+    if(o===0){      x=0;          z=110;  ry=0;          sc=1.08; br=1; }
+    else if(ao===1){x=sign*132;   z=-40;  ry=-sign*60;   sc=.8;   br=.5; }
+    else {          x=sign*210;   z=-150; ry=-sign*72;   sc=.66;  br=.3; }
+    const isSel=((phase==='selecting'||phase==='revealing') && i===selecting);
+    if(isSel){ x=0; z=200; ry=0; sc=1.22; br=1; }
+    el.style.zIndex = isSel?220:(100-ao);
+    el.style.transform=`translateX(${x}px) translateZ(${z}px) rotateY(${ry}deg) scale(${sc})`;
+    el.style.filter=`brightness(${br.toFixed(2)})`;
+    el.classList.toggle('focused', o===0 && phase==='browse');
+  });
+}
+
+let selecting=-1;   // 正在“选中待确定”的牌索引
+
+/* ① 合并双手召唤：idle → entering（绕圈洗牌入场）→ browse */
+let enterT0=0;
+const ENTER_DUR=1700;
+function summonCards(){                                  // 名字沿用，触发入场
+  if(phase!=='idle') return;
+  phase='entering'; enterT0=performance.now();
+  deckEl.classList.add('spinning');
+  const pc=podiumCenter();
+  spawnRing(pc.x, pc.y-30, 'rgba(255,175,222,1)', 60, 24);
+  spawnBurst(pc.x, pc.y-30, 'rgba(231,199,135,1)', 40);
+  setHint('洗牌中…');
+  requestAnimationFrame(enterTick);
+}
+function enterTick(){
+  if(phase!=='entering') return;
+  const t=performance.now()-enterT0, p=Math.min(1,t/ENTER_DUR);
+  const ease=1-Math.pow(1-p,3);                          // 缓出
+  const spin=(1-ease)*(-720);                            // 转两圈后停在 focused 正前
+  const appear=Math.min(1,p/0.32);                       // 前 32% 从中心扩张淡入
+  layoutRing(spin, appear);
+  if(p>=1){
+    deckEl.classList.remove('spinning');
+    phase='browse';
+    setHint('<span class="g">👆 左右挥手</span> 浏览牌阵 · <span class="g">☝️ 向上 / 食指</span> 选定');
+    render(); return;
+  }
+  requestAnimationFrame(enterTick);
+}
+function layoutRing(spinDeg, appear){
+  const N=cardEls.length, step=360/N, R=210;
+  cardEls.forEach((el,i)=>{
+    if(el._used){ el.style.opacity=0; return; }
+    const ang=(i-focused)*step + spinDeg;
+    let net=((ang%360)+540)%360-180; const a=Math.abs(net);
+    el.style.opacity = a>96 ? 0 : appear;
+    el.style.transform=`rotateY(${ang.toFixed(1)}deg) translateZ(${(R*appear).toFixed(1)}px)`;
+    el.style.filter=`brightness(${(0.4+0.6*Math.max(0,Math.cos(ang*Math.PI/180))).toFixed(2)})`;
+    el.style.zIndex=Math.round(200-a);
+  });
+}
+
+/* ② 选定：browse → selecting，把牌拉出 + 元素粒子爆发（先不入槽） */
+function beginSelect(){
+  if(phase!=='browse'||picks.length>=3) return;
+  const el=cardEls[focused];
+  if(!el||el._used) return;
+  phase='selecting'; selecting=focused;
+  el.classList.add('summoned');                          // 选中：拉出+粉光，仍保持背面
+  const p=cardScreenPos(el), col=elemColor(el);
+  spawnBurst(p.x, p.y, col, 34);
+  spawnRing(p.x, p.y, col, 26, 10);
+  setHint('已选中 · <span class="g">🤏 捏合</span> 确定翻牌 · <span class="g">👇 食指向下</span> 放回');
+  document.getElementById('hint').classList.add('pulse');
+  flashHud('up');
+  render();
+}
+
+/* ③ 双手确定：先翻面亮牌意 → 停留展示 → 再入槽 → 下一轮 */
+function confirmSelect(){
+  if(phase!=='selecting') return;
+  const el=cardEls[selecting];
+  phase='revealing';                                   // 暂态：翻面展示，期间不响应其它手势
+  el.classList.add('flipped');                         // ★ 双手确定后才翻面露出牌意
+  const p=cardScreenPos(el);
+  spawnBurst(p.x, p.y, elemColor(el), 46);
+  spawnBurst(p.x, p.y, 'rgba(255,255,255,1)', 18);
+  setHint('命运已揭示 ✦');
+  document.getElementById('hint').classList.remove('pulse');
+  setTimeout(()=>{                                     // 展示约 1.5s 后入槽
+    el.classList.remove('summoned','flipped'); el._used=true;
+    picks.push(selecting);
+    fillSlot(el); updateActiveSlot();
+    const idx=selecting; selecting=-1;
+    if(picks.length>=3){
+      phase='reading';
+      setHint('三牌已成阵 · 🤏 捏合再抽一次');
+      setTimeout(()=>{ buildReading(); document.getElementById('reading').classList.add('show'); }, 650);
+    }else{
+      phase='idle';
+      focused=firstUnusedFrom(idx,1);
+      setHint(`<span class="g">🙏 合并双手</span> 召唤命运之牌 · 第 ${picks.length+1}/3 张`);
+    }
+    render();
+  }, 1500);
+  render();
+}
+
+function fillSlot(el){
+  const slot=document.querySelectorAll('#slots .slot')[picks.length-1];
+  const c=DECK[el._deckIdx];
+  slot.querySelector('.mini').innerHTML=
+    `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:4px;">
+       <div style="font-size:30px">${c.sym}</div>
+       <div style="font-size:12px;color:#e7c787;font-weight:700">${c.zh}</div>
+     </div>`;
+  slot.classList.add('filled');
+}
+
+/* 统一的“前进/确定”动作（捏合、空格、回车都走它） */
+function contextAction(){
+  if(phase==='idle') summonCards();
+  else if(phase==='browse') beginSelect();
+  else if(phase==='selecting') confirmSelect();
+  else if(phase==='reading') resetGame();
+}
+
+function updateActiveSlot(){
+  document.querySelectorAll('#slots .slot').forEach((s,i)=>{
+    s.classList.toggle('active', i===picks.length && picks.length<3);
+  });
+}
+
+function buildReading(){
+  const row=document.getElementById('readRow');
+  const pos=['过去','现在','未来'];
+  row.innerHTML=picks.map((ci,i)=>{
+    const c=DECK[cardEls[ci]._deckIdx];
+    return `<div class="read-card">
+      <div class="pos">${pos[i]}</div>
+      <div class="sym">${c.sym}</div>
+      <div class="nm">${c.zh}</div>
+      <div class="en">${c.en}</div>
+      <div class="txt">${c.text}</div>
+    </div>`;
+  }).join('');
+}
+
+function resetGame(){
+  document.getElementById('reading').classList.remove('show');
+  cardEls.forEach(el=>{el._used=false; el.classList.remove('flipped','summoned');});
+  picks.length=0; selecting=-1;
+  document.querySelectorAll('#slots .slot').forEach(s=>{s.classList.remove('filled');s.querySelector('.mini').innerHTML='';});
+  document.getElementById('hint').classList.remove('pulse');
+  phase='idle'; focused=Math.floor(cardEls.length/2);
+  setHint('<span class="g">🙏 合并双手</span> 召唤命运之牌 · 第 1/3 张');
+  updateActiveSlot(); render();
+}
+
+function moveFocus(dir){
+  if(phase!=='browse') return;
+  focused=firstUnusedFrom(focused+dir, dir>0?1:-1);
+  flashHud(dir>0?'right':'left');
+  render();
+}
+
+/* HUD 反馈 */
+function flashHud(d){
+  const map={left:'left',right:'right',up:'up'};
+  const arr=document.querySelector(`.hud .arr[data-d="${map[d]}"]`);
+  if(arr){arr.classList.add('on'); setTimeout(()=>arr.classList.remove('on'),220);}
+}
+function setPinchProgress(p){
+  const bar=document.querySelector('#pinchRing .bar');
+  const C=138; bar.style.strokeDashoffset=C*(1-p);
+}
+
+updateActiveSlot();
+setHint('<span class="g">🙏 合并双手</span> 召唤命运之牌 · 第 1/3 张');
+render();
+
+/* =========================================================
+   5) 键盘兜底（无摄像头也能玩 / 方便调试）
+   ========================================================= */
+window.addEventListener('keydown',e=>{
+  if(document.getElementById('reading').classList.contains('show')){
+    if(e.key==='Enter'||e.key===' '||e.key==='Escape') resetGame();
+    return;
+  }
+  if(e.key==='ArrowLeft') moveFocus(-1);
+  else if(e.key==='ArrowRight') moveFocus(1);
+  else if(e.key==='ArrowUp'){ if(phase==='idle') summonCards(); else beginSelect(); }
+  else if(e.key==='ArrowDown'){ if(phase==='selecting') cancelSelect(); }
+  else if(e.key==='Enter'||e.key===' '){ e.preventDefault(); contextAction(); }
+  else if(e.key==='Escape') resetGame();
+});
+
+/* =========================================================
+   6) 手势识别引擎（MediaPipe Hands）
+   ========================================================= */
+const video=document.getElementById('video');
+const overlay=document.getElementById('overlay');
+const camBox=document.getElementById('cam');
+const camTip=document.getElementById('camTip');
+const octx=document.getElementById('overlay').getContext('2d');
+
+// 手势参数（可调）
+const SWIPE_DIST=0.14;     // 归一化位移阈值，越小越灵敏
+const SWIPE_WINDOW=260;    // 取最近多少毫秒判定一次挥动
+const GESTURE_COOLDOWN=620;// 两次挥动最小间隔
+const PINCH_RATIO=0.55;    // 拇指-食指距离 / 手掌长度 小于此 = 捏合
+const PINCH_HOLD=650;      // 捏合需保持的毫秒数
+const POINT_HOLD=520;      // 食指指向需保持的毫秒数
+
+let buf=[];                // {t,x,y} 手掌中心轨迹
+let lastGesture=0;
+let pinchStart=0, pinching=false;
+let pointStart=0, pointing=false;
+
+/* —— 诊断条 —— */
+let dbgFrames=0, dbgResults=0, dbgCam=false, dbgErr='', dbgHands='-', dbgStage='待开始';
+const dbgEl=document.getElementById('dbg');
+const isChrome=/Chrome|Chromium|Edg/.test(navigator.userAgent)&&!/OPR/.test(navigator.userAgent);
+const browser=/Edg/.test(navigator.userAgent)?'Edge':/Chrome/.test(navigator.userAgent)?'Chrome':/Safari/.test(navigator.userAgent)?'Safari':'其它';
+const SHOW_DBG=false;   // 摄像头已正常，隐藏诊断条（排查时改 true）
+function paintDbg(handsN){
+  if(!SHOW_DBG){ dbgEl.style.display='none'; return; }
+  if(handsN!==undefined) dbgHands=handsN;
+  dbgEl.style.display='block';
+  dbgEl.textContent =
+    `诊断 v3 · 浏览器:${browser}${isChrome?'✅':'⚠'}\n阶段 stage : ${dbgStage}\n摄像头 cam : ${dbgCam?'✅ 已开':'… 等待'}\n送帧 frames: ${dbgFrames}\n识别 results: ${dbgResults}\n检到手 hands: ${dbgHands}`
+    + (dbgErr?`\n⚠ 错误: ${dbgErr}`:'');
+}
+setInterval(()=>paintDbg(), 400);                    // 常驻刷新，即使回调没跑也能看到
+window.addEventListener('error', e=>{ dbgErr=(e.message||'脚本错误'); paintDbg(); });
+window.addEventListener('unhandledrejection', e=>{ dbgErr='Promise:'+((e.reason&&e.reason.message)||e.reason); paintDbg(); });
+paintDbg();
+
+function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y);}
+
+function onResults(res){
+  octx.clearRect(0,0,overlay.width,overlay.height);
+  const hands=res.multiHandLandmarks||[];
+  if(!hands.length){ buf.length=0; resetPinch(); resetPoint(); camTip.textContent='把手伸进画面…'; return; }
+  hands.forEach(drawSkeleton);
+  const now=performance.now();
+
+  // 松手即解除捏合闩锁（任何阶段都生效，确保下一次确定可用）
+  const fp = hands[0] ? (dist(hands[0][4],hands[0][8])/(dist(hands[0][0],hands[0][9])||1e-4) < PINCH_RATIO) : false;
+  if(!fp) pinchLatched=false;
+
+  // —— 召唤阶段：合并双手（两手靠拢/合十）——
+  if(phase==='idle'){
+    detectMerge(hands, now);
+    camTip.textContent = hands.length>=2 ? '🙏 双手靠拢召唤…' : '🙏 把两只手都伸进画面、合并召唤';
+    return;
+  }
+  if(phase==='entering'||phase==='revealing'){ buf.length=0; return; } // 动画中不接受手势
+
+  // —— 其余阶段：单手手势（用第一只手）——
+  const lm=hands[0];
+  const palm=lm[9], handSize=dist(lm[0],lm[9])||1e-4;
+  const isPinch = dist(lm[4],lm[8])/handSize < PINCH_RATIO;
+  const up=(t,p)=>lm[t].y<lm[p].y-0.02;
+  const idxUp=up(8,6), midUp=up(12,10), ringUp=up(16,14), pinkUp=up(20,18);
+
+  handleConfirm(isPinch, now);                                  // 捏合确定（选中/结果页）
+  const isPoint = idxUp&&!midUp&&!ringUp&&!pinkUp && !isPinch;  // 食指朝上=选定
+  handlePoint(isPoint,now);
+
+  // 食指朝下=把抽出的牌放回去（食指伸直、指尖低于掌根，其余三指收拢）
+  const idxExt=dist(lm[8],lm[5])>handSize*0.9, idxDown=lm[8].y>lm[5].y;
+  const midFold=lm[12].y>lm[10].y, ringFold=lm[16].y>lm[14].y, pinkFold=lm[20].y>lm[18].y;
+  const isPointDown = idxExt&&idxDown&&midFold&&ringFold&&pinkFold && !isPinch;
+  handlePointDown(isPointDown,now);
+
+  if(isPinch||isPoint||isPointDown){ buf.length=0; updateCamTip(isPinch,isPoint,false,isPointDown); return; }
+  camTip.textContent='✋ 挥手浏览 · ☝️ 选定 · 🤏 确定';
+
+  // —— 挥动（左右浏览 / 向上选定）——
+  buf.push({t:now,x:palm.x,y:palm.y});      // selfieMode 已镜像，x 右增
+  while(buf.length&&now-buf[0].t>SWIPE_WINDOW) buf.shift();
+  if(now-lastGesture>GESTURE_COOLDOWN&&buf.length>=2){
+    const a=buf[0], b=buf[buf.length-1];
+    const dx=b.x-a.x, dy=b.y-a.y;
+    if(Math.abs(dx)>SWIPE_DIST&&Math.abs(dx)>Math.abs(dy)*1.25){
+      dx>0?moveFocus(1):moveFocus(-1); lastGesture=now; buf.length=0;
+    }else if(-dy>SWIPE_DIST&&Math.abs(dy)>Math.abs(dx)*1.25){
+      if(phase==='browse') beginSelect(); lastGesture=now; buf.length=0;
+    }
+  }
+}
+function updateCamTip(p,pt,op,pd){ camTip.textContent = p?'🤏 捏合确定中…' : pd?'👇 放回中…' : op?'🖐 召唤中…' : pt?'☝️ 食指选定中…' : camTip.textContent; }
+
+let mergeStart=0, merging=false;
+function detectMerge(hands,now){
+  if(phase!=='idle'){ merging=false; return; }
+  if(hands.length>=2){
+    const c0=hands[0][9], c1=hands[1][9];
+    const d=dist(c0,c1);
+    const hs=((dist(hands[0][0],hands[0][9])+dist(hands[1][0],hands[1][9]))/2)||0.1;
+    const together = d < hs*1.9;                  // 两手中心距离 < ~1.9 手掌长 = 合并
+    if(together){ if(!merging){merging=true; mergeStart=now;}
+      if(now-mergeStart>=320){ summonCards(); merging=false; lastGesture=now+200; } }
+    else merging=false;
+  } else merging=false;
+}
+
+// 双手捏合确定：仅在「已选中待确定」或「结果页」生效
+let pinchLatched=false;   // 一次捏合只触发一次，必须松手才能再次确定
+function handleConfirm(isPinch,now){
+  if(!isPinch || pinchLatched){ resetPinch(); return; }
+  if(phase==='selecting'||phase==='reading'){
+    if(!pinching){pinching=true; pinchStart=now;}
+    const p=Math.min(1,(now-pinchStart)/PINCH_HOLD);
+    setPinchProgress(p);
+    if(p>=1){
+      pinchLatched=true; resetPinch(); lastGesture=now+200;
+      if(phase==='selecting') confirmSelect(); else resetGame();
+    }
+  }else resetPinch();
+}
+function resetPinch(){ pinching=false; pinchStart=0; setPinchProgress(0); }
+
+function handlePoint(isPoint,now){
+  if(isPoint&&phase==='browse'&&picks.length<3){
+    if(!pointing){pointing=true; pointStart=now;}
+    if(now-pointStart>=POINT_HOLD){ beginSelect(); resetPoint(); lastGesture=now+200; }
+  }else resetPoint();
+}
+function resetPoint(){ pointing=false; pointStart=0; }
+
+let pdStart=0, pointingDown=false;
+function handlePointDown(is,now){
+  if(is && phase==='selecting'){
+    if(!pointingDown){pointingDown=true; pdStart=now;}
+    if(now-pdStart>=400){ cancelSelect(); pointingDown=false; lastGesture=now+200; }
+  }else pointingDown=false;
+}
+/* 把抽出的牌放回去：selecting → browse，牌归位重新挑 */
+function cancelSelect(){
+  if(phase!=='selecting') return;
+  const el=cardEls[selecting];
+  el.classList.remove('summoned','flipped');
+  const p=cardScreenPos(el);
+  spawnBurst(p.x, p.y, 'rgba(180,200,255,1)', 18);   // 收回的淡蓝光
+  selecting=-1; phase='browse';
+  document.getElementById('hint').classList.remove('pulse');
+  setHint('已放回 · <span class="g">👆 左右挥手</span> 重新挑 · <span class="g">☝️ 选定</span>');
+  render();
+}
+
+// 画手部骨架
+const BONES=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+function drawSkeleton(lm){
+  const w=overlay.width,h=overlay.height;
+  octx.lineWidth=2; octx.strokeStyle='rgba(231,199,135,.75)';
+  BONES.forEach(([a,b])=>{octx.beginPath();octx.moveTo(lm[a].x*w,lm[a].y*h);octx.lineTo(lm[b].x*w,lm[b].y*h);octx.stroke();});
+  octx.fillStyle='#f6e3ad';
+  lm.forEach(p=>{octx.beginPath();octx.arc(p.x*w,p.y*h,3,0,7);octx.fill();});
+}
+
+/* =========================================================
+   7) 启动流程：摄像头授权 + 模型加载
+   ========================================================= */
+const overlayEl=document.getElementById('overlay');
+const statusEl=document.getElementById('status');
+const spinnerEl=document.getElementById('spinner');
+let hands=null, camera=null, started=false;
+
+/* —— 多 CDN 回退加载：哪条线路先连通就用哪条 —— */
+const HANDS_VER='0.4.1675469240', CAM_VER='0.3.1675466862';
+const MIRRORS=[
+  (p,v,f)=>`mediapipe/${f}`,                                                  // ★本地自托管，最稳，零外网
+  (p,v,f)=>`https://fastly.jsdelivr.net/npm/@mediapipe/${p}@${v}/${f}`,
+  (p,v,f)=>`https://cdn.jsdelivr.net/npm/@mediapipe/${p}@${v}/${f}`,
+  (p,v,f)=>`https://unpkg.com/@mediapipe/${p}@${v}/${f}`,
+  (p,v,f)=>`https://registry.npmmirror.com/@mediapipe/${p}/${v}/files/${f}`,  // 国内镜像
+];
+const MIRROR_NAMES=['本地·离线','fastly','jsdelivr','unpkg','npmmirror·国内'];
+let handsMirror=0;
+
+function loadScriptFallback(pkg,ver,file,onIndex){
+  return new Promise((resolve,reject)=>{
+    let i=0;
+    const tryNext=()=>{
+      if(i>=MIRRORS.length){reject(new Error('all CDN failed: '+pkg));return;}
+      statusEl.textContent=`加载手势模型…（线路：${MIRROR_NAMES[i]}）`;
+      const s=document.createElement('script');
+      s.src=MIRRORS[i](pkg,ver,file); s.crossOrigin='anonymous';
+      let done=false;
+      const to=setTimeout(()=>{if(done)return; done=true; s.remove(); i++; tryNext();},9000); // 单条线路 9s 超时
+      s.onload=()=>{if(done)return; done=true; clearTimeout(to); onIndex&&onIndex(i); resolve(i);};
+      s.onerror=()=>{if(done)return; done=true; clearTimeout(to); s.remove(); i++; tryNext();};
+      document.head.appendChild(s);
+    };
+    tryNext();
+  });
+}
+
+let hardTimer=null;
+async function startCamera(){
+  if(started) return;
+  started=true;
+  const gb=document.getElementById('gestureBtn'); if(gb) gb.style.display='none';
+  camBox.classList.remove('hidden');   // 显示摄像头小窗，里面有“识别中…”提示
+  dbgStage='准备中'; paintDbg();
+  try{
+    dbgStage='加载脚本'; paintDbg();
+    if(typeof Camera==='undefined') await loadScriptFallback('camera_utils',CAM_VER,'camera_utils.js');
+    if(typeof Hands==='undefined')  await loadScriptFallback('hands',HANDS_VER,'hands.js',i=>handsMirror=i);
+    if(typeof Hands==='undefined'||typeof Camera==='undefined') throw new Error('脚本加载失败');
+
+    dbgStage='创建识别器'; paintDbg();
+    statusEl.textContent='正在请求摄像头权限…';
+    hands=new Hands({locateFile:f=>MIRRORS[handsMirror]('hands',HANDS_VER,f)});
+    hands.setOptions({maxNumHands:2,modelComplexity:0,selfieMode:true,minDetectionConfidence:.5,minTrackingConfidence:.5}); // 双手（合并召唤）；0=轻量模型
+    hands.onResults(res=>{
+      dbgResults++; dbgStage='识别中';
+      if(hardTimer){clearTimeout(hardTimer);hardTimer=null;}
+      overlayEl.classList.add('gone');                 // 一旦有识别结果，确保开始遮罩消失
+      const n=(res.multiHandLandmarks||[]).length;
+      paintDbg(n);
+      try{ onResults(res); }catch(e){ dbgErr=e.message; paintDbg(n); console.error('onResults error:',e); }
+    });
+
+    dbgStage='启动摄像头(等待授权)'; paintDbg();
+    statusEl.textContent='正在唤醒星象…（首次需下载模型，约数秒）';
+    camera=new Camera(video,{onFrame:async()=>{ dbgFrames++; if(dbgStage!=='识别中')dbgStage='送帧中(等模型)'; paintDbg(); try{ await hands.send({image:video}); }catch(e){ dbgErr='send:'+e.message; } },width:640,height:480});
+    await camera.start();
+    dbgCam=true; dbgStage='摄像头已开,初始化模型…'; paintDbg();
+    video.addEventListener('loadedmetadata',()=>{overlay.width=video.videoWidth;overlay.height=video.videoHeight;});
+    setTimeout(()=>{overlay.width=video.videoWidth||640;overlay.height=video.videoHeight||480;},600);
+    camBox.classList.remove('hidden');
+    overlayEl.classList.add('gone');
+  }catch(err){
+    const name=(err&&(err.name||err.message))||'未知错误';
+    dbgErr=name; dbgStage='失败,可用键盘'; paintDbg();
+    camTip.textContent='摄像头/模型失败，可用键盘玩';
+    started=false;  // 允许再点开始重试
+  }
+}
+function enterKeyboard(){ overlayEl.classList.add('gone'); camBox.classList.add('hidden'); document.body.focus(); }
+
+const gestureBtn=document.getElementById('gestureBtn');
+gestureBtn.onclick=startCamera;
+document.getElementById('startBtn').onclick=startCamera;
+document.getElementById('kbBtn').onclick=()=>{}; // 键盘随时可用，无需切换
+document.getElementById('againBtn').onclick=resetGame;
+document.getElementById('fsBtn').onclick=()=>{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();};
+document.getElementById('panelToggle').onclick=function(){
+  const c=document.body.classList.toggle('panel-collapsed');
+  this.textContent=c?'‹':'›';   // ‹=展开  ›=折叠
+};
+document.getElementById('backBtn').onclick=()=>{overlayEl.classList.remove('gone');};
+
+/* =========================================================
+   7.5) 特效引擎：地面魔法阵旋转光芒 + 漂浮粒子 + 元素爆发
+   ========================================================= */
+const fx=document.getElementById('fx'), fxc=fx.getContext('2d');
+let parts=[], ambient=[], rayAngle=0;
+function fxResize(){ fx.width=innerWidth; fx.height=innerHeight; }
+addEventListener('resize',fxResize); fxResize();
+function podiumCenter(){ return {x:innerWidth*0.5, y:innerHeight*0.80}; }
+const ELEM=['#ff7a4d','#5ad1ff','#b98bff','#74ffb0','#ffd36e','#ff6f91']; // 元素色
+function elemColor(el){ return ELEM[el._deckIdx % ELEM.length]; }
+function cardScreenPos(el){ const r=el.getBoundingClientRect(); return {x:r.left+r.width/2, y:r.top+r.height/2}; }
+function setHint(html){ document.getElementById('hint').innerHTML='<span>'+html+'</span>'; }
+
+function spawnBurst(cx,cy,color,n){
+  for(let i=0;i<n;i++){const a=Math.random()*6.283, sp=Math.random()*4.5+1.2;
+    parts.push({x:cx,y:cy,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-1.2,life:1,col:color,r:Math.random()*3+1.4,g:0.05});}
+}
+function spawnRing(cx,cy,color,n,rad){
+  for(let i=0;i<n;i++){const a=(i/n)*6.283, sp=Math.random()*1.5+3;
+    parts.push({x:cx+Math.cos(a)*rad,y:cy+Math.sin(a)*rad*0.4,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp*0.4,life:1,col:color,r:Math.random()*2.4+1,g:0.01});}
+}
+for(let i=0;i<24;i++) ambient.push({x:Math.random(),y:Math.random(),r:Math.random()*1.6+0.4,sp:Math.random()*0.0005+0.00012,ph:Math.random()*6,gold:Math.random()<0.6});
+
+function drawFx(){
+  fxc.clearRect(0,0,fx.width,fx.height);
+  const pc=podiumCenter();
+  // 地面光芒（很淡、缓慢）
+  rayAngle+=0.0011;
+  fxc.save(); fxc.translate(pc.x,pc.y); fxc.scale(1,0.32);
+  const rays=16;
+  for(let i=0;i<rays;i++){
+    const a=rayAngle+i/rays*6.283, len=(i%2?320:210)*(0.85+0.15*Math.sin(rayAngle*3+i));
+    const c=(i%3? 'rgba(231,199,135,':'rgba(255,150,210,');
+    const g=fxc.createLinearGradient(0,0,Math.cos(a)*len,Math.sin(a)*len);
+    g.addColorStop(0,c+'0)'); g.addColorStop(.5,c+'0.05)'); g.addColorStop(1,c+'0)');
+    fxc.strokeStyle=g; fxc.lineWidth=1; fxc.beginPath(); fxc.moveTo(0,0);
+    fxc.lineTo(Math.cos(a)*len,Math.sin(a)*len); fxc.stroke();
+  }
+  [130,225,318].forEach((r,k)=>{ fxc.beginPath(); fxc.ellipse(0,0,r,r,0,0,6.283);
+    fxc.strokeStyle=k===1?'rgba(255,150,210,.16)':'rgba(231,199,135,.13)'; fxc.lineWidth=1; fxc.stroke(); });
+  fxc.restore();
+  // 漂浮环境粒子（上升，很淡）
+  ambient.forEach(p=>{ p.ph+=0.016; p.y-=p.sp; if(p.y<0)p.y=1;
+    const px=p.x*fx.width+Math.sin(p.ph)*12, py=p.y*fx.height, al=0.14+0.32*Math.abs(Math.sin(p.ph));
+    fxc.beginPath(); fxc.arc(px,py,p.r,0,6.283);
+    fxc.fillStyle=(p.gold?'rgba(231,199,135,':'rgba(255,160,210,')+al+')'; fxc.fill(); });
+  // 爆发粒子
+  for(let i=parts.length-1;i>=0;i--){const q=parts[i];
+    q.vx*=0.965; q.vy=q.vy*0.965+q.g; q.x+=q.vx; q.y+=q.vy; q.life-=0.013;
+    if(q.life<=0){parts.splice(i,1);continue;}
+    fxc.globalAlpha=Math.max(0,q.life); fxc.beginPath(); fxc.arc(q.x,q.y,q.r*q.life+0.4,0,6.283);
+    fxc.fillStyle=q.col; fxc.shadowColor=q.col; fxc.shadowBlur=8; fxc.fill(); }
+  fxc.globalAlpha=1; fxc.shadowBlur=0;
+  requestAnimationFrame(drawFx);
+}
+drawFx();
+
+/* =========================================================
+   8) 星空背景
+   ========================================================= */
+const sky=document.getElementById('stars'), sctx=sky.getContext('2d');
+let starArr=[];
+function initStars(){
+  sky.width=innerWidth; sky.height=innerHeight;
+  starArr=Array.from({length:160},(_,i)=>({
+    x:Math.random()*sky.width, y:Math.random()*sky.height,
+    r:Math.random()*1.4+.3, a:Math.random(), s:Math.random()*.02+.004
+  }));
+}
+function drawStars(){
+  sctx.clearRect(0,0,sky.width,sky.height);
+  starArr.forEach(s=>{
+    s.a+=s.s; const al=.4+Math.abs(Math.sin(s.a))*.6;
+    sctx.beginPath(); sctx.arc(s.x,s.y,s.r,0,7);
+    sctx.fillStyle=`rgba(231,199,135,${al*.7})`; sctx.fill();
+  });
+  requestAnimationFrame(drawStars);
+}
+addEventListener('resize',initStars);
+initStars(); drawStars();
+</script>
+</body>
+</html>
